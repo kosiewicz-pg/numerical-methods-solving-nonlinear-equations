@@ -1,0 +1,9 @@
+[package]
+name = "hello"
+version = "0.1.0"
+edition = "2024"
+default-run = "hello"
+
+[dependencies]
+eframe = "0.38.0"
+egui_plot = "0.39"
