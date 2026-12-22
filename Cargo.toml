@@ -5,5 +5,5 @@ edition = "2024"
 default-run = "hello"
 
 [dependencies]
-eframe = "0.38.0"
+eframe = { version = "0.38.0", features = ["glow"] }
 egui_plot = "0.39"

@@ -2,80 +2,160 @@ mod funkcje;
 mod metody;
 mod tabela;
 mod wykres;
+mod zbieznosc;
 
 use funkcje::*;
-use metody::{historia, iteruj, phi_newton, phi_wielopunktowa};
+use metody::{
+    error, iteruj, iteruj_historia, najblizszy_pierwiastek, phi_newton, phi_wielopunktowa,
+};
 use tabela::{naglowek, wiersz};
-use wykres::{Panel, pokaz, punkty_bledu};
+use wykres::{Panel, pokaz};
+use zbieznosc::wypisz_c_kp;
+
+struct Wynik {
+    x0: f64,
+    newton: Option<(f64, usize)>,
+    wielopunktowa: Option<(f64, usize)>,
+}
+
+fn badanie(
+    nazwa: &str,
+    rownanie: &str,
+    f: &dyn Fn(f64) -> f64,
+    fp: &dyn Fn(f64) -> f64,
+    pierwiastki: &[f64],
+    x0_values: &[f64],
+    tolerancje: &[f64],
+    eps_wykresu: f64,
+    zakres_y_bledu: Option<(f64, f64)>,
+) -> Vec<Panel> {
+    let mut wykresy = Vec::new();
+
+    for &eps in tolerancje {
+        let wyniki: Vec<Wynik> = x0_values
+            .iter()
+            .map(|&x0| Wynik {
+                x0,
+                newton: iteruj(phi_newton, f, fp, x0, eps, 100),
+                wielopunktowa: iteruj(phi_wielopunktowa, f, fp, x0, eps, 100),
+            })
+            .collect();
+
+        println!("\nRównanie {nazwa}(x) = {rownanie}, eps = {eps:.0e}");
+        naglowek();
+        for wynik in &wyniki {
+            wiersz(wynik.x0, wynik.newton, wynik.wielopunktowa, pierwiastki);
+        }
+
+        if eps == eps_wykresu {
+            wykresy.push(Panel {
+                tytul: format!("{nazwa}: liczba kroków k (eps = {eps:.0e})"),
+                etykieta_y: "liczba kroków k".to_string(),
+                logarytmiczna: false,
+                zakres_y: None,
+                newton: punkty(&wyniki, |wynik| wynik.newton.map(|(_, k)| k as f64)),
+                wielopunktowa: punkty(&wyniki, |wynik| wynik.wielopunktowa.map(|(_, k)| k as f64)),
+            });
+            wykresy.push(Panel {
+                tytul: format!("{nazwa}: błąd końcowy (eps = {eps:.0e})"),
+                etykieta_y: "błąd względny (skala logarytmiczna)".to_string(),
+                logarytmiczna: true,
+                zakres_y: zakres_y_bledu,
+                newton: punkty(&wyniki, |wynik| blad_log(wynik.newton, pierwiastki)),
+                wielopunktowa: punkty(&wyniki, |wynik| blad_log(wynik.wielopunktowa, pierwiastki)),
+            });
+        }
+    }
+
+    wykresy
+}
+
+fn punkty(wyniki: &[Wynik], wartosc: impl Fn(&Wynik) -> Option<f64>) -> Vec<[f64; 2]> {
+    wyniki
+        .iter()
+        .filter_map(|wynik| wartosc(wynik).map(|y| [wynik.x0, y]))
+        .filter(|punkt| punkt[1].is_finite())
+        .collect()
+}
+
+fn blad_log(wynik: Option<(f64, usize)>, pierwiastki: &[f64]) -> Option<f64> {
+    wynik.map(|(x, _)| {
+        let blad = error(x, najblizszy_pierwiastek(x, pierwiastki));
+        if blad == 0.0 {
+            f64::EPSILON.log10()
+        } else {
+            blad.log10()
+        }
+    })
+}
+
+fn wypisz_historie<F>(nazwa: &str, phi: F, x0: f64, eps: f64, alpha: f64)
+where
+    F: Fn(f64) -> Option<f64>,
+{
+    match iteruj_historia(phi, x0, eps, 100) {
+        Some(historia) => wypisz_c_kp(nazwa, &historia, alpha),
+        None => println!("\nBrak zbieżności dla przypadku: {nazwa}"),
+    }
+}
 
 fn main() -> eframe::Result {
-    // kilka tolerancji (A, C) i kilka punktów startowych (B, D)
-    let tolerancje = [1e-4, 1e-8, 1e-12, 1e-14];
+    let tolerancje = [1e-4, 1e-8, 1e-12];
+    let eps_wykresu = 1e-8;
 
-    println!("Równanie f(x) = 5^x - x - 3");
-    naglowek();
-    for eps in tolerancje {
-        for x0 in [1.5, -2.0, 3.0] {
-            wiersz(
-                "f",
-                "Newton",
-                x0,
-                eps,
-                iteruj(phi_newton, &f, &fp, x0, eps, 100),
-                &PIERW_F,
-            );
-            wiersz(
-                "f",
-                "wielopunktowa",
-                x0,
-                eps,
-                iteruj(phi_wielopunktowa, &f, &fp, x0, eps, 100),
-                &PIERW_F,
-            );
-        }
-    }
+    let wykresy_f = badanie(
+        "f",
+        "5^x - x - 3",
+        &f,
+        &fp,
+        &PIERW_F,
+        &[-3.5, -3.0, -2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 3.0],
+        &tolerancje,
+        eps_wykresu,
+        Some((-16.0, -14.0)),
+    );
+    let wykresy_g = badanie(
+        "g",
+        "(x-1)^2 (x-2)",
+        &g,
+        &gp,
+        &PIERW_G,
+        &[-0.5, 0.0, 0.5, 0.8, 1.2, 1.5, 1.8, 2.2, 2.5, 3.0],
+        &tolerancje,
+        eps_wykresu,
+        None,
+    );
 
-    println!();
-    println!("Równanie g(x) = (x-1)^2 (x-2)");
-    naglowek();
-    for eps in tolerancje {
-        for x0 in [0.0, 1.3, 3.0] {
-            wiersz(
-                "g",
-                "Newton",
-                x0,
-                eps,
-                iteruj(phi_newton, &g, &gp, x0, eps, 100),
-                &PIERW_G,
-            );
-            wiersz(
-                "g",
-                "wielopunktowa",
-                x0,
-                eps,
-                iteruj(phi_wielopunktowa, &g, &gp, x0, eps, 100),
-                &PIERW_G,
-            );
-        }
-    }
+    let eps_rzad = 1e-12;
+    wypisz_historie(
+        "f, Newton, x0=3.0",
+        |x| phi_newton(x, &f, &fp),
+        3.0,
+        eps_rzad,
+        PIERW_F[1],
+    );
+    wypisz_historie(
+        "f, wielopunktowa, x0=3.0",
+        |x| phi_wielopunktowa(x, &f, &fp),
+        3.0,
+        eps_rzad,
+        PIERW_F[1],
+    );
+    wypisz_historie(
+        "g (pierwiastek podwójny), Newton, x0=0.0",
+        |x| phi_newton(x, &g, &gp),
+        0.0,
+        eps_rzad,
+        1.0,
+    );
+    wypisz_historie(
+        "g (pierwiastek podwójny), wielopunktowa, x0=0.0",
+        |x| phi_wielopunktowa(x, &g, &gp),
+        0.0,
+        eps_rzad,
+        1.0,
+    );
 
-    // wykresy błędu w kolejnych iteracjach
-    let eps = 1e-14;
-    let panel_f = Panel {
-        tytul: "f(x) = 5^x - x - 3, x0 = 3".to_string(),
-        newton: punkty_bledu(&historia(phi_newton, &f, &fp, 3.0, eps, 100), &PIERW_F),
-        wielopunktowa: punkty_bledu(
-            &historia(phi_wielopunktowa, &f, &fp, 3.0, eps, 100),
-            &PIERW_F,
-        ),
-    };
-    let panel_g = Panel {
-        tytul: "g(x) = (x-1)^2 (x-2), x0 = 0 (pierwiastek podwójny)".to_string(),
-        newton: punkty_bledu(&historia(phi_newton, &g, &gp, 0.0, eps, 100), &PIERW_G),
-        wielopunktowa: punkty_bledu(
-            &historia(phi_wielopunktowa, &g, &gp, 0.0, eps, 100),
-            &PIERW_G,
-        ),
-    };
-    pokaz(vec![panel_f, panel_g])
+    println!("\nObliczenia zakończone. Uruchamiam okno wykresów...");
+    pokaz(wykresy_f.into_iter().chain(wykresy_g).collect())
 }

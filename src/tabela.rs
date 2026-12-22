@@ -2,36 +2,40 @@ use crate::metody::{error, najblizszy_pierwiastek};
 
 pub fn naglowek() {
     println!(
-        "{:<4} | {:<14} | {:>6} | {:>7} | {:>3} | {:>22} | {:>9}",
-        "fun", "metoda", "x0", "eps", "k", "x_k", "błąd"
+        "{:<5} | {:>10} | {:>10} | {:>13} | {:>10} | {:>16} | {:>16}",
+        "x0", "k (Newton)", "α Newton", "k (wielo)", "α wielo", "błąd (Newton)", "błąd (wielo)"
     );
-    println!("{}", "-".repeat(85));
+    println!("{}", "-".repeat(103));
 }
+
 pub fn wiersz(
-    fun: &str,
-    metoda: &str,
     x0: f64,
-    eps: f64,
-    wynik: Option<(f64, usize)>,
+    newton: Option<(f64, usize)>,
+    wielopunktowa: Option<(f64, usize)>,
     pierwiastki: &[f64],
 ) {
-    match wynik {
-        Some((x, k)) => {
-            let alpha = najblizszy_pierwiastek(x, pierwiastki);
-            println!(
-                "{:<4} | {:<14} | {:>6} | {:>7.0e} | {:>3} | {:>22.16} | {:>9.2e}",
-                fun,
-                metoda,
-                x0,
-                eps,
-                k,
-                x,
-                error(x, alpha)
-            );
+    fn pola(wynik: Option<(f64, usize)>, pierwiastki: &[f64]) -> (String, String, String) {
+        match wynik {
+            Some((x, k)) => {
+                let alpha = najblizszy_pierwiastek(x, pierwiastki);
+                (
+                    k.to_string(),
+                    format!("{alpha:.4}"),
+                    format!("{:.3e}", error(x, alpha)),
+                )
+            }
+            None => (
+                "brak zbieżności".to_string(),
+                "—".to_string(),
+                "—".to_string(),
+            ),
         }
-        None => println!(
-            "{:<4} | {:<14} | {:6} | {:>7.0e} | brak zbieżności",
-            fun, metoda, x0, eps
-        ),
     }
+
+    let (k_newton, alpha_newton, blad_newton) = pola(newton, pierwiastki);
+    let (k_wielo, alpha_wielo, blad_wielo) = pola(wielopunktowa, pierwiastki);
+    println!(
+        "{:<5.1} | {:>10} | {:>10} | {:>13} | {:>10} | {:>16} | {:>16}",
+        x0, k_newton, alpha_newton, k_wielo, alpha_wielo, blad_newton, blad_wielo
+    );
 }
