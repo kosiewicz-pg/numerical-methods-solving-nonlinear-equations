@@ -6,7 +6,8 @@ mod zbieznosc;
 
 use funkcje::*;
 use metody::{
-    error, iteruj, iteruj_historia, najblizszy_pierwiastek, phi_newton, phi_wielopunktowa,
+    PowodStopu, error, iteruj, iteruj_historia, najblizszy_pierwiastek, phi_newton,
+    phi_wielopunktowa,
 };
 use tabela::{naglowek, wiersz};
 use wykres::{Panel, pokaz};
@@ -14,8 +15,8 @@ use zbieznosc::wypisz_c_kp;
 
 struct Wynik {
     x0: f64,
-    newton: Option<(f64, usize)>,
-    wielopunktowa: Option<(f64, usize)>,
+    newton: Result<(f64, usize), PowodStopu>,
+    wielopunktowa: Result<(f64, usize), PowodStopu>,
 }
 
 fn badanie(
@@ -47,22 +48,26 @@ fn badanie(
             wiersz(wynik.x0, wynik.newton, wynik.wielopunktowa, pierwiastki);
         }
 
-        if eps == eps_wykresu {
+        if (eps - eps_wykresu).abs() < 1e-15 {
             wykresy.push(Panel {
                 tytul: format!("{nazwa}: liczba kroków k (eps = {eps:.0e})"),
                 etykieta_y: "liczba kroków k".to_string(),
                 logarytmiczna: false,
                 zakres_y: None,
-                newton: punkty(&wyniki, |wynik| wynik.newton.map(|(_, k)| k as f64)),
-                wielopunktowa: punkty(&wyniki, |wynik| wynik.wielopunktowa.map(|(_, k)| k as f64)),
+                newton: punkty(&wyniki, |wynik| {
+                    wynik.newton.as_ref().ok().map(|(_, k)| *k as f64)
+                }),
+                wielopunktowa: punkty(&wyniki, |wynik| {
+                    wynik.wielopunktowa.as_ref().ok().map(|(_, k)| *k as f64)
+                }),
             });
             wykresy.push(Panel {
                 tytul: format!("{nazwa}: błąd końcowy (eps = {eps:.0e})"),
-                etykieta_y: "błąd względny (skala logarytmiczna)".to_string(),
+                etykieta_y: "błąd względny, log10 (0 -> precyzja maszynowa)".to_string(),
                 logarytmiczna: true,
                 zakres_y: zakres_y_bledu,
-                newton: punkty(&wyniki, |wynik| blad_log(wynik.newton, pierwiastki)),
-                wielopunktowa: punkty(&wyniki, |wynik| blad_log(wynik.wielopunktowa, pierwiastki)),
+                newton: punkty(&wyniki, |wynik| blad_log(&wynik.newton, pierwiastki)),
+                wielopunktowa: punkty(&wyniki, |wynik| blad_log(&wynik.wielopunktowa, pierwiastki)),
             });
         }
     }
@@ -78,9 +83,9 @@ fn punkty(wyniki: &[Wynik], wartosc: impl Fn(&Wynik) -> Option<f64>) -> Vec<[f64
         .collect()
 }
 
-fn blad_log(wynik: Option<(f64, usize)>, pierwiastki: &[f64]) -> Option<f64> {
-    wynik.map(|(x, _)| {
-        let blad = error(x, najblizszy_pierwiastek(x, pierwiastki));
+fn blad_log(wynik: &Result<(f64, usize), PowodStopu>, pierwiastki: &[f64]) -> Option<f64> {
+    wynik.as_ref().ok().map(|(x, _)| {
+        let blad = error(*x, najblizszy_pierwiastek(*x, pierwiastki));
         if blad == 0.0 {
             f64::EPSILON.log10()
         } else {
@@ -91,11 +96,11 @@ fn blad_log(wynik: Option<(f64, usize)>, pierwiastki: &[f64]) -> Option<f64> {
 
 fn wypisz_historie<F>(nazwa: &str, phi: F, x0: f64, eps: f64, alpha: f64)
 where
-    F: Fn(f64) -> Option<f64>,
+    F: Fn(f64) -> Result<f64, PowodStopu>,
 {
     match iteruj_historia(phi, x0, eps, 100) {
-        Some(historia) => wypisz_c_kp(nazwa, &historia, alpha),
-        None => println!("\nBrak zbieżności dla przypadku: {nazwa}"),
+        Ok(historia) => wypisz_c_kp(nazwa, &historia, alpha),
+        Err(powod) => println!("\nBrak zbieżności dla przypadku {nazwa}: {powod}"),
     }
 }
 
@@ -142,6 +147,16 @@ fn main() -> eframe::Result {
         PIERW_F[1],
     );
     wypisz_historie(
+        "f, wielopunktowa, x0=3.0 (diagnostyka eps=1e-15)",
+        |x| phi_wielopunktowa(x, &f, &fp),
+        3.0,
+        1e-15,
+        PIERW_F[1],
+    );
+    println!(
+        "Uwaga: dla tej historii C^4_2 jest zgodne z rzędem 4, ale kolejne błędy są poniżej rozdzielczości f64, więc nie da się go dalej potwierdzić w tej arytmetyce."
+    );
+    wypisz_historie(
         "g (pierwiastek podwójny), Newton, x0=0.0",
         |x| phi_newton(x, &g, &gp),
         0.0,
@@ -157,5 +172,5 @@ fn main() -> eframe::Result {
     );
 
     println!("\nObliczenia zakończone. Uruchamiam okno wykresów...");
-    pokaz(wykresy_f.into_iter().chain(wykresy_g).collect())
+    pokaz(wykresy_f, wykresy_g)
 }

@@ -1,4 +1,4 @@
-use crate::metody::{error, najblizszy_pierwiastek};
+use crate::metody::{PowodStopu, error, najblizszy_pierwiastek};
 
 pub fn naglowek() {
     println!(
@@ -10,13 +10,16 @@ pub fn naglowek() {
 
 pub fn wiersz(
     x0: f64,
-    newton: Option<(f64, usize)>,
-    wielopunktowa: Option<(f64, usize)>,
+    newton: Result<(f64, usize), PowodStopu>,
+    wielopunktowa: Result<(f64, usize), PowodStopu>,
     pierwiastki: &[f64],
 ) {
-    fn pola(wynik: Option<(f64, usize)>, pierwiastki: &[f64]) -> (String, String, String) {
+    fn pola(
+        wynik: Result<(f64, usize), PowodStopu>,
+        pierwiastki: &[f64],
+    ) -> (String, String, String) {
         match wynik {
-            Some((x, k)) => {
+            Ok((x, k)) => {
                 let alpha = najblizszy_pierwiastek(x, pierwiastki);
                 (
                     k.to_string(),
@@ -24,11 +27,7 @@ pub fn wiersz(
                     format!("{:.3e}", error(x, alpha)),
                 )
             }
-            None => (
-                "brak zbieżności".to_string(),
-                "—".to_string(),
-                "—".to_string(),
-            ),
+            Err(powod) => (format!("brak: {powod}"), "—".to_string(), "—".to_string()),
         }
     }
 

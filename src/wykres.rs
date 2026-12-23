@@ -11,7 +11,8 @@ pub struct Panel {
 }
 
 struct Wykres {
-    panele: Vec<Panel>,
+    panele_f: Vec<Panel>,
+    panele_g: Vec<Panel>,
 }
 
 impl eframe::App for Wykres {
@@ -20,11 +21,12 @@ impl eframe::App for Wykres {
             ui.columns(2, |kolumny| {
                 let kolor_newton = egui::Color32::from_rgb(31, 119, 180);
                 let kolor_wielo = egui::Color32::from_rgb(44, 160, 44);
+                let grupy = [&self.panele_f, &self.panele_g];
 
-                for (kolumna, panele) in kolumny.iter_mut().zip(self.panele.chunks(2)) {
-                    for (i, panel) in panele.iter().enumerate() {
+                for (kolumna, panele) in kolumny.iter_mut().zip(grupy) {
+                    for panel in panele {
                         kolumna.heading(&panel.tytul);
-                        let id = format!("wykres-{}-{i}", panel.tytul);
+                        let id = format!("wykres-{}", panel.tytul);
                         let mut wykres = Plot::new(id)
                             .legend(Legend::default())
                             .x_axis_label("wartość startowa x0")
@@ -71,7 +73,7 @@ impl eframe::App for Wykres {
     }
 }
 
-pub fn pokaz(panele: Vec<Panel>) -> eframe::Result {
+pub fn pokaz(panele_f: Vec<Panel>, panele_g: Vec<Panel>) -> eframe::Result {
     let opcje = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1300.0, 800.0]),
         renderer: eframe::Renderer::Glow,
@@ -80,6 +82,6 @@ pub fn pokaz(panele: Vec<Panel>) -> eframe::Result {
     eframe::run_native(
         "Porównanie metod dla eps = 1e-8",
         opcje,
-        Box::new(move |_cc| Ok(Box::new(Wykres { panele }))),
+        Box::new(move |_cc| Ok(Box::new(Wykres { panele_f, panele_g }))),
     )
 }

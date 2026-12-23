@@ -12,12 +12,9 @@ pub fn wypisz_c_kp(nazwa: &str, historia: &[f64], alpha: f64) {
         let err_k = (historia[k] - alpha).abs();
         let err_next = (historia[k + 1] - alpha).abs();
 
-        if err_k < 1e-15 {
-            println!(
-                "{k:<2} | {:>15.3e} | limit f64 - pominięto dzielenie",
-                err_k
-            );
-            break;
+        if err_k < 1e-15 || err_next < 1e-15 {
+            println!("{k:<2} | {err_k:>15.3e} | precyzja f64 - współczynniki pominięto");
+            continue;
         }
 
         let c1 = err_next / err_k.powi(1);
